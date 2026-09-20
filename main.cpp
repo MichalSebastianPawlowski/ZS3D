@@ -5,8 +5,8 @@
 using namespace std;
 
 //window resizing
-void framebuffer_size_callback(GLFWwindow* window, int width, int height){
-    glViewport(0, 0, width, height);
+void framebuffer_size_callback(GLFWwindow* window, int window_width, int window_height){
+    glViewport(0, 0, window_width, window_height);
 }
 
 //input processing
@@ -16,9 +16,14 @@ void processInput(GLFWwindow* window){
 }
 
 int main(){
+    //settings
+    int window_width = 800;
+    int window_height = 800;
+    const char *window_title = "Zombie Siege 3D";
+
     //window creation
     glfwInit();
-    GLFWwindow* window = glfwCreateWindow(800, 800, "Zombie Siege 3D", NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(window_width, window_height, window_title, NULL, NULL);
     if(window == NULL){
         cout<<"Failed to create window";
         glfwTerminate();
@@ -30,7 +35,7 @@ int main(){
         cout<<"Failed to initialize GLAD";
         return -1;
     }
-    glViewport(0, 0, 800, 800);
+    glViewport(0, 0, window_width, window_height);
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
     //vertex shader
