@@ -19,7 +19,7 @@ int main(){
     //settings
     int window_width = 800;
     int window_height = 800;
-    const char *window_title = "Zombie Siege 3D";
+    const char* window_title = "Zombie Siege 3D";
 
     //window creation
     glfwInit();
@@ -39,7 +39,7 @@ int main(){
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
 
     //vertex shader
-    const char *vertexShaderSource = "#version 460 core\n"
+    const char* vertexShaderSource = "#version 460 core\n"
     "layout (location = 0) in vec3 aPos;\n"
     "void main(){\n"
     "   gl_Position = vec4(aPos.x, aPos.y, aPos.z, 1.0);\n"
@@ -51,7 +51,7 @@ int main(){
     glCompileShader(vertexShader);
 
     //fragment shader
-    const char *fragmentShaderSource = "#version 460 core\n"
+    const char* fragmentShaderSource = "#version 460 core\n"
     "out vec4 FragColor;\n"
     "void main(){\n"
     "   FragColor = vec4(0.0f, 0.5f, 0.5f, 1.0f);\n"
