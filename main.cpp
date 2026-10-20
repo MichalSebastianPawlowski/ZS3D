@@ -6,13 +6,18 @@
 #include<glm/gtc/type_ptr.hpp>
 
 #include<shader.h>
-#include<stb_image.h>
+#include<texture.h>
 
 #include<iostream>
 #include<cmath>
 
+//TODO: Camera class
+//TODO: Wall class that loads vertices from file
+//TODO: Floor
+
 //settings
 float mouse_sensitivity = 0.1f;
+float fov = 100.0f;
 
 //global variables
 int window_width = 1920;
@@ -31,6 +36,8 @@ float lastX = (float)(window_width / 2);
 float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
+float camSpeedMultiplier = 1.0f;
+
 //window resizing
 void framebuffer_size_callback(GLFWwindow* window, int window_width, int window_height){
     glViewport(0, 0, window_width, window_height);
@@ -42,15 +49,21 @@ void processInput(GLFWwindow* window){
     if(glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
 
+    //sprint
+    if(glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS)
+        camSpeedMultiplier = 2.0f;
+    else
+        camSpeedMultiplier = 1.0f;
+
     //movement
-    const float camSpeed = static_cast<float>(2.5 * deltaTime);
-    if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+    float camSpeed = static_cast<float>(camSpeedMultiplier * deltaTime);
+    if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
         camPos += camSpeed * camFront;
-    if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+    if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
         camPos -= camSpeed * camFront;
-    if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+    if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
         camPos -= glm::normalize(glm::cross(camFront, camUp)) * camSpeed;
-    if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+    if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
         camPos += glm::normalize(glm::cross(camFront, camUp)) * camSpeed;
 }
 
@@ -170,62 +183,22 @@ int main(){
     glEnableVertexAttribArray(1);
 
     //textures
-    unsigned int texture0, texture1;
-    int width, height, nrChannels;
-    unsigned char* data;
-    stbi_set_flip_vertically_on_load(true);
+    Texture texture0("assets/textures/tempbricks.png");
+    Texture texture1("assets/textures/tempfloor.png");
 
-    //texture loading - tempbricks
-    glGenTextures(1, &texture0);
-    glBindTexture(GL_TEXTURE_2D, texture0);
+    //wall shader program
+    Shader wallShader("src/shaders/vertex.vsh", "src/shaders/wall_frag.fsh");
+    wallShader.use();
+    wallShader.setInt("texture0", 0);
 
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-
-    data = stbi_load("assets/textures/tempbricks.png", &width, &height, &nrChannels, 0);
-
-    if(data){
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-        glGenerateMipmap(GL_TEXTURE_2D);
-    }
-    else{
-        std::cout << "Failed to load texture" << std::endl;
-    }
-
-    stbi_image_free(data);
-
-    //texture loading - templogo
-    glGenTextures(1, &texture1);
-    glBindTexture(GL_TEXTURE_2D, texture1);
-
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-
-    data = stbi_load("assets/textures/templogo.png", &width, &height, &nrChannels, 0);
-
-    if(data){
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-        glGenerateMipmap(GL_TEXTURE_2D);
-    }
-    else{
-        std::cout << "Failed to load texture" << std::endl;
-    }
-
-    stbi_image_free(data);
-
-    //shader program
-    Shader shaderProgram("src/shaders/vertexShader.vsh", "src/shaders/fragmentShader.fsh");
-    shaderProgram.use();
-    shaderProgram.setInt("texture0", 0);
-    shaderProgram.setInt("texture1", 1);
+    //floor shader program
+    //Shader floorShader("src/shaders/vertex.vsh", "src/shaders/floor_frag.fsh");
+    //floorShader.use();
+    //floorShader.setInt("texture1", 0);
 
     //projection
-    glm::mat4 projection = glm::perspective(glm::radians(45.0f), (float)window_width / (float)window_height, 0.1f, 100.0f);
-    shaderProgram.setMat4("projection", projection);
+    glm::mat4 projection = glm::perspective(glm::radians(fov), (float)window_width / (float)window_height, 0.05f, 100.0f);
+    wallShader.setMat4("projection", projection);
 
     //main loop
     while(!glfwWindowShouldClose(window)){
@@ -243,19 +216,19 @@ int main(){
 
         //texture binding
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, texture0);
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, texture1);
+        texture0.bindTex();
+        //glActiveTexture(GL_TEXTURE1);
+        //texture1.bindTex();
 
         //enabling shaders
-        shaderProgram.use();
+        wallShader.use();
 
         //perspective transformations
         glm::mat4 model = glm::mat4(1.0f);
         glm::mat4 view = glm::lookAt(camPos, camPos + camFront, camUp);
 
-        shaderProgram.setMat4("view", view);
-        shaderProgram.setMat4("model", model);
+        wallShader.setMat4("view", view);
+        wallShader.setMat4("model", model);
 
         //render
         glBindVertexArray(VAO);
