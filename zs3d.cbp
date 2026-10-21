@@ -48,7 +48,7 @@
 		<Unit filename="src/glad.c">
 			<Option compilerVar="CC" />
 		</Unit>
-		<Unit filename="src/shaders/floor_frag.fsh" />
+		<Unit filename="src/shaders/floor_ceiling_frag.fsh" />
 		<Unit filename="src/shaders/vertex.vsh" />
 		<Unit filename="src/shaders/wall_frag.fsh" />
 		<Unit filename="src/stb_image.cpp" />

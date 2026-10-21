@@ -24,9 +24,9 @@ int window_width = 1920;
 int window_height = 1080;
 const char* WINDOW_TITLE = "Zombie Siege 3D";
 
-glm::vec3 camPos = glm::vec3(0.0f, 0.0f,  3.0f);
-glm::vec3 camFront = glm::vec3(0.0f, 0.0f, -1.0f);
-glm::vec3 camUp = glm::vec3(0.0f, 1.0f,  0.0f);
+glm::vec3 camPos = glm::vec3(10.0f, 0.0f, 10.0f);  //start pos
+glm::vec3 camFront = glm::vec3(0.0f, 0.0f, -1.0f); //start rotation
+glm::vec3 camUp = glm::vec3(0.0f, 1.0f, 0.0f);     //don't change this
 
 bool firstMouse = true;
 float yaw = -90.0f;
@@ -37,6 +37,7 @@ float deltaTime = 0.0f;
 float lastFrame = 0.0f;
 
 float camSpeedMultiplier = 1.0f;
+float mapSize = 20.0f;
 
 //window resizing
 void framebuffer_size_callback(GLFWwindow* window, int window_width, int window_height){
@@ -119,63 +120,52 @@ int main(){
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     glEnable(GL_DEPTH_TEST);
 
-    //cube vertices
-    float vertices[] = {
-        -0.5f, -0.5f, -0.5f,  0.0f, 0.0f,
-         0.5f, -0.5f, -0.5f,  1.0f, 0.0f,
-         0.5f,  0.5f, -0.5f,  1.0f, 1.0f,
-         0.5f,  0.5f, -0.5f,  1.0f, 1.0f,
-        -0.5f,  0.5f, -0.5f,  0.0f, 1.0f,
-        -0.5f, -0.5f, -0.5f,  0.0f, 0.0f,
-
-        -0.5f, -0.5f,  0.5f,  0.0f, 0.0f,
-         0.5f, -0.5f,  0.5f,  1.0f, 0.0f,
-         0.5f,  0.5f,  0.5f,  1.0f, 1.0f,
-         0.5f,  0.5f,  0.5f,  1.0f, 1.0f,
-        -0.5f,  0.5f,  0.5f,  0.0f, 1.0f,
-        -0.5f, -0.5f,  0.5f,  0.0f, 0.0f,
-
-        -0.5f,  0.5f,  0.5f,  1.0f, 0.0f,
-        -0.5f,  0.5f, -0.5f,  1.0f, 1.0f,
-        -0.5f, -0.5f, -0.5f,  0.0f, 1.0f,
-        -0.5f, -0.5f, -0.5f,  0.0f, 1.0f,
-        -0.5f, -0.5f,  0.5f,  0.0f, 0.0f,
-        -0.5f,  0.5f,  0.5f,  1.0f, 0.0f,
-
-         0.5f,  0.5f,  0.5f,  1.0f, 0.0f,
-         0.5f,  0.5f, -0.5f,  1.0f, 1.0f,
-         0.5f, -0.5f, -0.5f,  0.0f, 1.0f,
-         0.5f, -0.5f, -0.5f,  0.0f, 1.0f,
-         0.5f, -0.5f,  0.5f,  0.0f, 0.0f,
-         0.5f,  0.5f,  0.5f,  1.0f, 0.0f,
-
-        -0.5f, -0.5f, -0.5f,  0.0f, 1.0f,
-         0.5f, -0.5f, -0.5f,  1.0f, 1.0f,
-         0.5f, -0.5f,  0.5f,  1.0f, 0.0f,
-         0.5f, -0.5f,  0.5f,  1.0f, 0.0f,
-        -0.5f, -0.5f,  0.5f,  0.0f, 0.0f,
-        -0.5f, -0.5f, -0.5f,  0.0f, 1.0f,
-
-        -0.5f,  0.5f, -0.5f,  0.0f, 1.0f,
-         0.5f,  0.5f, -0.5f,  1.0f, 1.0f,
-         0.5f,  0.5f,  0.5f,  1.0f, 0.0f,
-         0.5f,  0.5f,  0.5f,  1.0f, 0.0f,
-        -0.5f,  0.5f,  0.5f,  0.0f, 0.0f,
-        -0.5f,  0.5f, -0.5f,  0.0f, 1.0f
+    //hardcoded vertices
+    float floor_vertices[] = {
+           0.0f, -0.5f,    0.0f,  /*|*/     0.0f, mapSize, //SW/BL
+        mapSize, -0.5f,    0.0f,  /*|*/  mapSize, mapSize, //NW/TL
+        mapSize, -0.5f, mapSize,  /*|*/  mapSize,    0.0f, //NE/TR
+        mapSize, -0.5f, mapSize,  /*|*/  mapSize,    0.0f, //NE/TR (2)
+           0.0f, -0.5f, mapSize,  /*|*/     0.0f,    0.0f, //SE/BR
+           0.0f, -0.5f,    0.0f,  /*|*/     0.0f, mapSize  //SW/BL (2)
     };
 
-    //vertex buffer, and vertex array objects
-    unsigned int VBO;
-    glGenBuffers(1, &VBO);
+    float outer_wall_vertices[] = {
+        0.0f,  1.0f,    0.0f,  /*|*/  0.0f, 1.0f,
+        0.0f, -0.5f,    0.0f,  /*|*/  0.0f, 0.0f,
+        0.0f, -0.5f, mapSize,  /*|*/  mapSize, 0.0f,
+        0.0f,  1.0f,    0.0f,  /*|*/  0.0f, 1.0f,
+        0.0f, -0.5f, mapSize,  /*|*/  mapSize, 0.0f,
+        0.0f,  1.0f, mapSize,  /*|*/  mapSize, 1.0f
+    };
 
-    unsigned int VAO;
-    glGenVertexArrays(1, &VAO);
-    glBindVertexArray(VAO);
+    //vertex buffer and vertex array objects
+    unsigned int floorVBO, outer_wallVBO;
+    glGenBuffers(1, &floorVBO);
+    glGenBuffers(1, &outer_wallVBO);
 
-    glBindBuffer(GL_ARRAY_BUFFER, VBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_STATIC_DRAW);
+    unsigned int floorVAO, outer_wallVAO;
 
-    //vertex attributes
+    //floor VAO and VBO
+    glGenVertexArrays(1, &floorVAO);
+    glBindVertexArray(floorVAO);
+
+    glBindBuffer(GL_ARRAY_BUFFER, floorVBO);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(floor_vertices), floor_vertices, GL_STATIC_DRAW);
+
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
+    glEnableVertexAttribArray(0);
+
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+
+    //outer walls VAO and VBO
+    glGenVertexArrays(1, &outer_wallVAO);
+    glBindVertexArray(outer_wallVAO);
+
+    glBindBuffer(GL_ARRAY_BUFFER, outer_wallVBO);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(outer_wall_vertices), outer_wall_vertices, GL_STATIC_DRAW);
+
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(0);
 
@@ -184,7 +174,8 @@ int main(){
 
     //textures
     Texture texture0("assets/textures/tempbricks.png");
-    Texture texture1("assets/textures/tempfloor.png");
+    Texture texture1("assets/textures/tempceiling.png");
+    Texture texture2("assets/textures/tempfloor.png");
 
     //wall shader program
     Shader wallShader("src/shaders/vertex.vsh", "src/shaders/wall_frag.fsh");
@@ -192,13 +183,16 @@ int main(){
     wallShader.setInt("texture0", 0);
 
     //floor shader program
-    //Shader floorShader("src/shaders/vertex.vsh", "src/shaders/floor_frag.fsh");
-    //floorShader.use();
-    //floorShader.setInt("texture1", 0);
+    Shader floorShader("src/shaders/vertex.vsh", "src/shaders/floor_ceiling_frag.fsh");
+    floorShader.use();
+    floorShader.setInt("texture1", 1);
 
     //projection
     glm::mat4 projection = glm::perspective(glm::radians(fov), (float)window_width / (float)window_height, 0.05f, 100.0f);
+    wallShader.use();
     wallShader.setMat4("projection", projection);
+    floorShader.use();
+    floorShader.setMat4("projection", projection);
 
     //main loop
     while(!glfwWindowShouldClose(window)){
@@ -217,22 +211,51 @@ int main(){
         //texture binding
         glActiveTexture(GL_TEXTURE0);
         texture0.bindTex();
-        //glActiveTexture(GL_TEXTURE1);
-        //texture1.bindTex();
-
-        //enabling shaders
-        wallShader.use();
+        glActiveTexture(GL_TEXTURE1);
+        texture2.bindTex();
 
         //perspective transformations
         glm::mat4 model = glm::mat4(1.0f);
         glm::mat4 view = glm::lookAt(camPos, camPos + camFront, camUp);
 
+        wallShader.use();
         wallShader.setMat4("view", view);
         wallShader.setMat4("model", model);
 
-        //render
-        glBindVertexArray(VAO);
-        glDrawArrays(GL_TRIANGLES, 0, 36);
+        floorShader.use();
+        floorShader.setMat4("view", view);
+        floorShader.setMat4("model", model);
+
+        //render - floor
+        floorShader.use();
+        glBindVertexArray(floorVAO);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+
+        //render - ceiling
+        glActiveTexture(GL_TEXTURE1);
+        texture1.bindTex();
+        model = glm::translate(model, glm::vec3(0.0f, 1.5f, 0.0f));
+        floorShader.setMat4("model", model);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+
+        //render - outer walls
+        wallShader.use();
+        glBindVertexArray(outer_wallVAO);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+
+        //very very stupid rotation
+        model = glm::mat4(1.0f);
+        for(int i=0;i<=3;i++){
+            model = glm::rotate(model, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+            if(i==2){
+                model = glm::translate(model, glm::vec3(mapSize, 0.0f, 0.0f-mapSize));
+            }
+            else if(i==3){
+                model = glm::translate(model, glm::vec3(0.0f, 0.0f, 0.0f-mapSize));
+            }
+            wallShader.setMat4("model", model);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
+        }
 
         //continue the window
         glfwSwapBuffers(window);
@@ -240,8 +263,6 @@ int main(){
     }
 
     //exiting
-    glDeleteVertexArrays(1, &VAO);
-    glDeleteBuffers(1, &VBO);
     glfwTerminate();
     return 0;
 }
