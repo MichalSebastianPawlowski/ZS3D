@@ -14,6 +14,7 @@
 //TODO: Camera class
 //TODO: Wall class that loads vertices from file
 //TODO: Floor
+//TODO: better todo xd
 
 //settings
 float mouse_sensitivity = 0.1f;
@@ -39,6 +40,30 @@ float lastFrame = 0.0f;
 float camSpeedMultiplier = 1.0f;
 float mapSize = 20.0f;
 
+float playerHitboxRadius = 0.2f;
+
+//wall hitbox
+struct wallBarrier{
+    glm::vec2 SWCorner;
+    glm::vec2 NECorner;
+};
+
+wallBarrier outerWallBarrier = {glm::vec2(0.0f, 0.0f), glm::vec2(mapSize, mapSize)};
+
+int checkCollision(glm::vec3 camPos, float radius, const wallBarrier& box){
+    if(camPos.x - radius <= box.SWCorner.x || camPos.x + radius >= box.NECorner.x){
+        return 1;
+    }
+    else if(camPos.z - radius <= box.SWCorner.y || camPos.z + radius >= box.NECorner.y){
+        return 2;
+    }
+    return 0;
+}
+
+void moveCamera(){
+
+}
+
 //window resizing
 void framebuffer_size_callback(GLFWwindow* window, int window_width, int window_height){
     glViewport(0, 0, window_width, window_height);
@@ -56,15 +81,18 @@ void processInput(GLFWwindow* window){
     else
         camSpeedMultiplier = 1.0f;
 
+    //checking collision with walls
+    int colliding = checkCollision(camPos, playerHitboxRadius, outerWallBarrier);
+
     //movement
     float camSpeed = static_cast<float>(camSpeedMultiplier * deltaTime);
-    if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+    if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS && colliding != 1)
         camPos += camSpeed * camFront;
-    if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+    if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS && colliding != 1)
         camPos -= camSpeed * camFront;
-    if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+    if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS && colliding != 2)
         camPos -= glm::normalize(glm::cross(camFront, camUp)) * camSpeed;
-    if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+    if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS && colliding != 2)
         camPos += glm::normalize(glm::cross(camFront, camUp)) * camSpeed;
 }
 
@@ -178,12 +206,12 @@ int main(){
     Texture texture2("assets/textures/tempfloor.png");
 
     //wall shader program
-    Shader wallShader("src/shaders/vertex.vsh", "src/shaders/wall_frag.fsh");
+    Shader wallShader("src/shaders/vertex.glsl", "src/shaders/wall_frag.glsl");
     wallShader.use();
     wallShader.setInt("texture0", 0);
 
     //floor shader program
-    Shader floorShader("src/shaders/vertex.vsh", "src/shaders/floor_ceiling_frag.fsh");
+    Shader floorShader("src/shaders/vertex.glsl", "src/shaders/floor_ceiling_frag.glsl");
     floorShader.use();
     floorShader.setInt("texture1", 1);
 
