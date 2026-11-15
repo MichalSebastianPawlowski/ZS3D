@@ -41,16 +41,19 @@
 			<Add library="gdi32" />
 			<Add directory="lib" />
 		</Linker>
+		<Unit filename="include/camera.h" />
 		<Unit filename="include/shader.h" />
 		<Unit filename="include/stb_image.h" />
 		<Unit filename="include/texture.h" />
+		<Unit filename="include/wall.h" />
 		<Unit filename="main.cpp" />
 		<Unit filename="src/glad.c">
 			<Option compilerVar="CC" />
 		</Unit>
-		<Unit filename="src/shaders/floor_ceiling_frag.glsl" />
-		<Unit filename="src/shaders/vertex.glsl" />
-		<Unit filename="src/shaders/wall_frag.glsl" />
+		<Unit filename="src/shaders/billboard_vertex.glsl" />
+		<Unit filename="src/shaders/textured_frag.glsl" />
+		<Unit filename="src/shaders/ui_vertex.glsl" />
+		<Unit filename="src/shaders/world_vertex.glsl" />
 		<Unit filename="src/stb_image.cpp" />
 		<Extensions>
 			<lib_finder disable_auto="1" />

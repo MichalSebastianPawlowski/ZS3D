@@ -4,8 +4,8 @@ out vec4 FragTex;
 
 in vec2 TexCoord;
 
-uniform sampler2D texture0;
+uniform sampler2D texture2;
 
 void main(){
-    FragTex = texture(texture0, TexCoord);
+    FragTex = texture(texture2, TexCoord);
 }
