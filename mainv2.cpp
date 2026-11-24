@@ -7,6 +7,11 @@
 
 #include<shader.h>
 #include<texture.h>
+#include<loadmap.h>
+
+#include<miniaudio.h>
+#include<ft2build.h>
+#include FT_FREETYPE_H
 
 #include<iostream>
 #include<cmath>
@@ -15,11 +20,10 @@
 #include<algorithm>
 #include<cstdlib>
 #include<ctime>
+#include<map>
 
-//TODO: Camera class
-//TODO: Wall class that loads vertices from file
-//TODO: Floor
-//TODO: better todo xd
+//miniaudio sound engine
+ma_engine soundEngine;
 
 //settings
 float mouse_sensitivity = 0.1f;
@@ -69,35 +73,24 @@ int ammo = 12;
 float shootTimer = 0.0f;
 int wave = 0;
 int kills = 0;
+int killsPerWave = 0;
 float survivalTime = 0.0f;
 
 //maze, # = wall, one char = 1x1 cell, row = z, column = x
 const int gridSize = 20;
-const char* mapGrid[gridSize] = {
-    "....................",
-    "..##....#.....##....",
-    "..#.....#......#....",
-    "..#..####..##..#....",
-    "........#...#.......",
-    "####........#...###.",
-    "......##....#.....#.",
-    "..#....#..........#.",
-    "..#....#####..#.....",
-    "..#...........#..###",
-    "..####...#....#.....",
-    ".........#..........",
-    "....#....#..####....",
-    "....#..........#....",
-    "....####..#....#..#.",
-    "..........#.......#.",
-    ".##...#...####....#.",
-    "..#...#...........#.",
-    "..#...#####...###...",
-    "...................."
-};
+Map newMap("map.txt");
 
 int distMap[gridSize][gridSize]; //distance (in cells) from every cell to the player, -1 = unreachable
 glm::ivec2 dirs[4] = {glm::ivec2(1, 0), glm::ivec2(-1, 0), glm::ivec2(0, 1), glm::ivec2(0, -1)};
+
+struct textChar{
+    unsigned int glyphTextureID;
+    glm::ivec2 glyphSize;
+    glm::ivec2 bearing;
+    unsigned int advance;
+};
+
+std::map<GLchar, textChar> textChars;
 
 struct zombie{
     glm::vec2 pos;
@@ -111,7 +104,7 @@ std::vector<glm::vec2> ammoPickups;
 bool isWall(float x, float z){
     if(x < 0.0f || z < 0.0f || x >= mapSize || z >= mapSize)
         return true;
-    return mapGrid[(int)z][(int)x] == '#';
+    return newMap.mapChar[(int)z][(int)x] == '#';
 }
 
 bool checkCollision(glm::vec2 pos2D, float radius){ //checks all 4 corners of the hitbox
@@ -165,6 +158,7 @@ glm::vec2 randomFreeCell(int minDist){
 
 void startWave(){
     wave++;
+    killsPerWave = 0;
     updateDistMap();
     int count = 2 + wave * 2;
     for(int i=0;i<count;i++)
@@ -178,6 +172,7 @@ void resetGame(){
     ammo = startAmmo;
     wave = 0;
     kills = 0;
+    killsPerWave = 0;
     survivalTime = 0.0f;
     zombies.clear();
     ammoPickups.clear();
@@ -232,6 +227,7 @@ void updatePickups(){
 void shoot(){
     if(ammo <= 0)
         return;
+    ma_engine_play_sound(&soundEngine, "assets/audio/gunshot.wav", NULL);
     ammo--;
     shootTimer = shootCooldown;
     glm::vec2 rayStart = glm::vec2(camPos.x, camPos.z);
@@ -249,10 +245,12 @@ void shoot(){
         }
     }
     if(hitIndex != -1){
+        ma_engine_play_sound(&soundEngine, "assets/audio/hit.wav", NULL);
         zombies[hitIndex].health--;
         if(zombies[hitIndex].health <= 0){
             zombies.erase(zombies.begin() + hitIndex);
             kills++;
+            killsPerWave++;
         }
     }
 }
@@ -275,7 +273,7 @@ std::vector<float> buildMazeVertices(){
     std::vector<float> verts;
     for(int z=0;z<gridSize;z++){
         for(int x=0;x<gridSize;x++){
-            if(mapGrid[z][x] != '#')
+            if(newMap.mapChar[z][x] != '#')
                 continue;
             if(!isWall(x - 0.5f, z + 0.5f)) addWallFace(verts, glm::vec2(x, z), glm::vec2(x, z + 1));
             if(!isWall(x + 1.5f, z + 0.5f)) addWallFace(verts, glm::vec2(x + 1, z), glm::vec2(x + 1, z + 1));
@@ -388,6 +386,44 @@ void mouse_callback(GLFWwindow* window, double posX_in, double posY_in){
     camFront = glm::normalize(direction);
 }
 
+void render_text(Shader &textShader, std::string text, float x, float y, float scale, glm::vec3 color, unsigned int textVAO, unsigned int textVBO){
+    textShader.use();
+    glUniform3f(glGetUniformLocation(textShader.programID, "textColor"), color.x, color.y, color.z);
+    glActiveTexture(GL_TEXTURE0);
+    glBindVertexArray(textVAO);
+
+    //iterator
+    std::string::const_iterator ci;
+    for(ci = text.begin(); ci != text.end(); ci++){
+        textChar ch = textChars[*ci];
+
+        float xpos = x + ch.bearing.x * scale;
+        float ypos = y - (ch.glyphSize.y - ch.bearing.y) * scale;
+
+        float w = ch.glyphSize.x * scale;
+        float h = ch.glyphSize.y * scale;
+        float vertices[6][4] = {
+            { xpos,     ypos + h, 0.0f, 0.0f },
+            { xpos,     ypos,     0.0f, 1.0f },
+            { xpos + w, ypos,     1.0f, 1.0f },
+            { xpos,     ypos + h, 0.0f, 0.0f },
+            { xpos + w, ypos,     1.0f, 1.0f },
+            { xpos + w, ypos + h, 1.0f, 0.0f }
+        };
+
+        glBindTexture(GL_TEXTURE_2D, ch.glyphTextureID);
+        glBindBuffer(GL_ARRAY_BUFFER, textVBO);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glDrawArrays(GL_TRIANGLES, 0, 6);
+
+        //advance to next glyph
+        x += (ch.advance >> 6) * scale;
+    }
+    glBindVertexArray(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 //main
 int main(){
     srand(time(0));
@@ -418,6 +454,64 @@ int main(){
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetCursorPosCallback(window, mouse_callback);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+
+    //sound engine init
+    ma_engine_init(NULL, &soundEngine);
+
+    //font loading
+    FT_Library ft;
+    if(FT_Init_FreeType(&ft))
+    {
+        std::cout << "ERROR::FREETYPE: Could not init FreeType Library" << std::endl;
+        return -1;
+    }
+
+    std::string fontName = "assets/fonts/VCR_OSD_MONO_1.001.ttf";
+    if(fontName.empty())
+    {
+        std::cout << "ERROR::FREETYPE: Failed to load fontName" << std::endl;
+        return -1;
+    }
+
+    FT_Face fontFace;
+    if(FT_New_Face(ft, fontName.c_str(), 0, &fontFace)) {
+        std::cout << "ERROR::FREETYPE: Failed to load font" << std::endl;
+        return -1;
+    }
+    else{
+        FT_Set_Pixel_Sizes(fontFace, 0, 48);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        for(unsigned char ch = 0; ch < 128; ch++){
+            if(FT_Load_Char(fontFace, ch, FT_LOAD_RENDER)){
+                std::cout << "ERROR::FREETYPE: Failed to load Glyph" << std::endl;
+                continue;
+            }
+
+            //generate font texture
+            unsigned int fontTex;
+            glGenTextures(1, &fontTex);
+            glBindTexture(GL_TEXTURE_2D, fontTex);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, fontFace->glyph->bitmap.width, fontFace->glyph->bitmap.rows, 0, GL_RED, GL_UNSIGNED_BYTE, fontFace->glyph->bitmap.buffer);
+
+            //font texture parameters
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+            //storing characters
+            textChar newTextChar = {
+                fontTex,
+                glm::ivec2(fontFace->glyph->bitmap.width, fontFace->glyph->bitmap.rows),
+                glm::ivec2(fontFace->glyph->bitmap_left, fontFace->glyph->bitmap_top),
+                static_cast<unsigned int>(fontFace->glyph->advance.x)
+            };
+            textChars.insert(std::pair<char, textChar>(ch, newTextChar));
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    FT_Done_Face(fontFace);
+    FT_Done_FreeType(ft);
 
     //hardcoded vertices
     float floor_ceilingVert[] = {
@@ -462,13 +556,14 @@ int main(){
     std::vector<float> hudVert; //health background + health + one quad per bullet, rebuilt every frame
 
     //vertex buffer and vertex array objects
-    unsigned int floorVBO, outer_wallVBO, zombieVBO, crosshairVBO;
+    unsigned int floorVBO, outer_wallVBO, zombieVBO, crosshairVBO, textVBO;
     glGenBuffers(1, &floorVBO);
     glGenBuffers(1, &outer_wallVBO);
     glGenBuffers(1, &zombieVBO);
     glGenBuffers(1, &crosshairVBO);
+    glGenBuffers(1, &textVBO);
 
-    unsigned int floorVAO, outer_wallVAO, zombieVAO, crosshairVAO;
+    unsigned int floorVAO, outer_wallVAO, zombieVAO, crosshairVAO, textVAO;
 
     //floor VAO and VBO
     glGenVertexArrays(1, &floorVAO);
@@ -522,6 +617,18 @@ int main(){
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 5 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(1);
 
+    //text VAO and VBO
+    glGenVertexArrays(1, &textVAO);
+    glBindVertexArray(textVAO);
+
+    glBindBuffer(GL_ARRAY_BUFFER, textVBO);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(float) * 6 * 4, NULL, GL_DYNAMIC_DRAW);
+
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(float), 0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+
     //maze, ammo pickup and hud VAOs (hud changes every frame)
     unsigned int mazeVBO, ammoVBO, hudVBO;
     unsigned int mazeVAO = makeVAO(mazeVert.data(), mazeVert.size() * sizeof(float), GL_STATIC_DRAW, mazeVBO);
@@ -558,6 +665,12 @@ int main(){
     Shader uiShader("src/shaders/ui_vertex.glsl", "src/shaders/textured_frag.glsl");
     uiShader.use();
     uiShader.setInt("textureID", 3);
+
+    //text shader program
+    Shader textShader("src/shaders/text_vertex.glsl", "src/shaders/text_frag.glsl");
+    glm::mat4 textProjection = glm::ortho(0.0f, static_cast<float>(window_width), 0.0f, static_cast<float>(window_height));
+    textShader.use();
+    glUniformMatrix4fv(glGetUniformLocation(textShader.programID, "projection"), 1, GL_FALSE, glm::value_ptr(textProjection));
 
     //projection
     glm::mat4 projection = glm::perspective(glm::radians(fov), (float)window_width / (float)window_height, 0.05f, 100.0f);
@@ -640,7 +753,7 @@ int main(){
         glBindVertexArray(outer_wallVAO);
         glDrawArrays(GL_TRIANGLES, 0, 6);
 
-        //very very stupid rotation
+        //outer wall rotation
         model = glm::mat4(1.0f);
         for(int i=0;i<=3;i++){
             model = glm::rotate(model, glm::radians(90.0f), glm::vec3(0.0f, 1.0f, 0.0f));
@@ -704,6 +817,12 @@ int main(){
         crosshairTex.bindTex();
         glBindVertexArray(crosshairVAO);
         glDrawArrays(GL_TRIANGLES, 0, 6);
+
+        //render - text
+        std::string waveText = "Wave: " + std::to_string(wave);
+        std::string remainingText = "Remaining zombies: " + std::to_string((2 + wave * 2) - killsPerWave);
+        render_text(textShader, waveText, 30.0f, 1010.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
+        render_text(textShader, remainingText, 30.0f, 960.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
 
         //continue the window
         glfwSwapBuffers(window);

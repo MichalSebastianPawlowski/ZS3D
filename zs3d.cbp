@@ -39,18 +39,25 @@
 			<Add library="opengl32" />
 			<Add library="glu32" />
 			<Add library="gdi32" />
+			<Add library="lib/libfreetype.a" />
 			<Add directory="lib" />
 		</Linker>
 		<Unit filename="include/camera.h" />
+		<Unit filename="include/ft2build.h" />
+		<Unit filename="include/loadmap.h" />
+		<Unit filename="include/miniaudio.h" />
 		<Unit filename="include/shader.h" />
 		<Unit filename="include/stb_image.h" />
 		<Unit filename="include/texture.h" />
 		<Unit filename="include/wall.h" />
-		<Unit filename="main.cpp" />
+		<Unit filename="mainv2.cpp" />
 		<Unit filename="src/glad.c">
 			<Option compilerVar="CC" />
 		</Unit>
+		<Unit filename="src/miniaudio.cpp" />
 		<Unit filename="src/shaders/billboard_vertex.glsl" />
+		<Unit filename="src/shaders/text_frag.glsl" />
+		<Unit filename="src/shaders/text_vertex.glsl" />
 		<Unit filename="src/shaders/textured_frag.glsl" />
 		<Unit filename="src/shaders/ui_vertex.glsl" />
 		<Unit filename="src/shaders/world_vertex.glsl" />
