@@ -22,12 +22,10 @@
 #include<ctime>
 #include<map>
 
-//miniaudio sound engine
-ma_engine soundEngine;
-
 //settings
 float mouse_sensitivity = 0.1f;
 float fov = 90.0f;
+float music_volume = 0.25f;
 
 //gameplay balance
 int playerMaxHealth = 100;
@@ -75,6 +73,10 @@ int wave = 0;
 int kills = 0;
 int killsPerWave = 0;
 float survivalTime = 0.0f;
+
+//miniaudio sound engine
+ma_engine soundEngine;
+ma_sound musicLoop;
 
 //maze, # = wall, one char = 1x1 cell, row = z, column = x
 const int gridSize = 20;
@@ -157,16 +159,18 @@ glm::vec2 randomFreeCell(int minDist){
 }
 
 void startWave(){
+    ma_engine_play_sound(&soundEngine, "assets/audio/newwave.wav", NULL);
     wave++;
     killsPerWave = 0;
     updateDistMap();
     int count = 2 + wave * 2;
     for(int i=0;i<count;i++)
         zombies.push_back({randomFreeCell(8), zombieMaxHealth, 0.0f});
-    std::cout << "Wave " << wave << ": " << count << " zombies" << std::endl;
+    //std::cout << "Wave " << wave << ": " << count << " zombies" << std::endl;
 }
 
 void resetGame(){
+    shootTimer = shootCooldown;
     camPos = glm::vec3(0.5f, 0.0f, 0.5f);
     playerHealth = playerMaxHealth;
     ammo = startAmmo;
@@ -205,6 +209,7 @@ void updateZombies(){
         }
         enemy.attackTimer -= deltaTime;
         if(distToPlayer <= zombieAttackRange && enemy.attackTimer <= 0.0f){
+            ma_engine_play_sound(&soundEngine, "assets/audio/playerhurt.wav", NULL);
             playerHealth -= zombieDamage;
             enemy.attackTimer = zombieAttackCooldown;
         }
@@ -217,6 +222,7 @@ void updatePickups(){
     glm::vec2 playerPos = glm::vec2(camPos.x, camPos.z);
     for(auto& pickup : ammoPickups){
         if(glm::length(pickup - playerPos) < 0.4f && ammo < maxAmmo){
+            ma_engine_play_sound(&soundEngine, "assets/audio/ammopickup.wav", NULL);
             ammo = std::min(ammo + ammoPerPickup, maxAmmo);
             pickup = randomFreeCell(5);
         }
@@ -225,11 +231,13 @@ void updatePickups(){
 
 //hit detection - ray from the camera, closest zombie in front of the wall gets hit
 void shoot(){
-    if(ammo <= 0)
+    shootTimer = shootCooldown;
+    if(ammo <= 0){
+        ma_engine_play_sound(&soundEngine, "assets/audio/noammo.wav", NULL);
         return;
+    }
     ma_engine_play_sound(&soundEngine, "assets/audio/gunshot.wav", NULL);
     ammo--;
-    shootTimer = shootCooldown;
     glm::vec2 rayStart = glm::vec2(camPos.x, camPos.z);
     glm::vec2 rayDir = glm::normalize(glm::vec2(camFront.x, camFront.z));
     float wallDist = 0.0f;
@@ -245,12 +253,15 @@ void shoot(){
         }
     }
     if(hitIndex != -1){
-        ma_engine_play_sound(&soundEngine, "assets/audio/hit.wav", NULL);
         zombies[hitIndex].health--;
         if(zombies[hitIndex].health <= 0){
+            ma_engine_play_sound(&soundEngine, "assets/audio/zombiedeath.wav", NULL);
             zombies.erase(zombies.begin() + hitIndex);
             kills++;
             killsPerWave++;
+        }
+        else{
+            ma_engine_play_sound(&soundEngine, "assets/audio/zombiehurt.wav", NULL);
         }
     }
 }
@@ -345,45 +356,52 @@ void processInput(GLFWwindow* window){
     float camSpeed = static_cast<float>(camSpeedMultiplier * deltaTime);
     glm::vec3 moveDir = glm::vec3(0.0f);
 
-    if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
-        moveDir += camSpeed * camFront;
-    if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
-        moveDir -= camSpeed * camFront;
-    if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
-        moveDir -= glm::normalize(glm::cross(camFront, camUp)) * camSpeed;
-    if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
-        moveDir += glm::normalize(glm::cross(camFront, camUp)) * camSpeed;
-
+    if(playerHealth > 0){
+        if(glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
+            moveDir += camSpeed * camFront;
+        if(glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS)
+            moveDir -= camSpeed * camFront;
+        if(glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS)
+            moveDir -= glm::normalize(glm::cross(camFront, camUp)) * camSpeed;
+        if(glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
+            moveDir += glm::normalize(glm::cross(camFront, camUp)) * camSpeed;
+    }
     if (glm::length(moveDir) > 0.0f){
         moveCamera(moveDir);
     }
 
     //shooting
     shootTimer -= deltaTime;
-    if(glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS && shootTimer <= 0.0f)
+    if(glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS && shootTimer <= 0.0f && playerHealth > 0)
         shoot();
+
+    //reset game
+    if(glfwGetKey(window, GLFW_KEY_R) == GLFW_PRESS && shootTimer <= 0.0f)
+        resetGame();
 }
 
 //mouse processing
 void mouse_callback(GLFWwindow* window, double posX_in, double posY_in){
-    float posX = static_cast<float>(posX_in);
+    if(playerHealth > 0){
+        float posX = static_cast<float>(posX_in);
 
-    if(firstMouse){
+        if(firstMouse){
+            lastX = posX;
+            firstMouse = false;
+        }
+
+        float offsetX = posX - lastX;
         lastX = posX;
-        firstMouse = false;
+
+        offsetX *= mouse_sensitivity;
+        yaw += offsetX;
+
+        glm::vec3 direction;
+        direction.x = cos(glm::radians(yaw)) * cos(glm::radians(pitch));
+        direction.y = sin(glm::radians(pitch));
+        direction.z = sin(glm::radians(yaw)) * cos(glm::radians(pitch));
+        camFront = glm::normalize(direction);
     }
-
-    float offsetX = posX - lastX;
-    lastX = posX;
-
-    offsetX *= mouse_sensitivity;
-    yaw += offsetX;
-
-    glm::vec3 direction;
-    direction.x = cos(glm::radians(yaw)) * cos(glm::radians(pitch));
-    direction.y = sin(glm::radians(pitch));
-    direction.z = sin(glm::radians(yaw)) * cos(glm::radians(pitch));
-    camFront = glm::normalize(direction);
 }
 
 void render_text(Shader &textShader, std::string text, float x, float y, float scale, glm::vec3 color, unsigned int textVAO, unsigned int textVBO){
@@ -454,9 +472,19 @@ int main(){
     glfwSetFramebufferSizeCallback(window, framebuffer_size_callback);
     glfwSetCursorPosCallback(window, mouse_callback);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+    std::cout<<glGetString(GL_VERSION)<<std::endl;
 
     //sound engine init
     ma_engine_init(NULL, &soundEngine);
+
+    //music
+    if (ma_sound_init_from_file(&soundEngine, "assets/audio/musicloop.wav", 0, NULL, NULL, &musicLoop) != MA_SUCCESS){
+        std::cout << "Failed to load music!";
+        return -1;
+    }
+    ma_sound_set_volume(&musicLoop, music_volume);
+    ma_sound_set_looping(&musicLoop, MA_TRUE);
+    ma_sound_start(&musicLoop);
 
     //font loading
     FT_Library ft;
@@ -636,11 +664,12 @@ int main(){
     unsigned int hudVAO = makeVAO(NULL, 30 * 64 * sizeof(float), GL_DYNAMIC_DRAW, hudVBO);
 
     //textures
-    Texture wallTex("assets/textures/tempbricks.png");
-    Texture ceilingTex("assets/textures/tempceiling.png");
-    Texture floorTex("assets/textures/tempfloor.png");
-    Texture zombieTex("assets/textures/tempzombie.png");
-    Texture crosshairTex("assets/textures/tempcrosshair.png");
+    Texture wallTex("assets/textures/wall.png");
+    Texture ceilingTex("assets/textures/ceiling.png");
+    Texture floorTex("assets/textures/floor.png");
+    Texture zombie1Tex("assets/textures/zombie1.png");
+    Texture zombie2Tex("assets/textures/zombie2.png");
+    Texture crosshairTex("assets/textures/crosshair.png");
 
     unsigned int grayTex = makeColorTexture(60, 60, 60);
     unsigned int redTex = makeColorTexture(200, 20, 20);
@@ -695,11 +724,9 @@ int main(){
         processInput(window);
 
         //game logic
-        updateZombies();
-        updatePickups();
-        if(playerHealth <= 0){
-            std::cout << "Game over! Wave: " << wave << ", kills: " << kills << ", time: " << (int)survivalTime << "s" << std::endl;
-            resetGame();
+        if(playerHealth > 0){
+            updateZombies();
+            updatePickups();
         }
 
         //backgroud color and rendering settings
@@ -716,7 +743,7 @@ int main(){
         glActiveTexture(GL_TEXTURE1);
         floorTex.bindTex();
         glActiveTexture(GL_TEXTURE2);
-        zombieTex.bindTex();
+        zombie1Tex.bindTex();
         glActiveTexture(GL_TEXTURE3);
         crosshairTex.bindTex();
 
@@ -787,42 +814,71 @@ int main(){
         std::sort(zombies.begin(), zombies.end(), [camPos2D](const zombie& a, const zombie& b){
             return glm::length(a.pos - camPos2D) > glm::length(b.pos - camPos2D);
         });
-        zombieTex.bindTex();
+
+        //zombie "animation"
+        if((int)survivalTime % 2 == 0 && playerHealth > 0){
+            zombie1Tex.bindTex();
+        }
+        else{
+            zombie2Tex.bindTex();
+        }
+
         glBindVertexArray(zombieVAO);
         for(const auto& enemy : zombies){
             zombieShader.setMat4("model", glm::translate(glm::mat4(1.0f), glm::vec3(enemy.pos.x, -0.1f, enemy.pos.y)));
             glDrawArrays(GL_TRIANGLES, 0, 6);
         }
 
-        //render - hud (health bar bottom left, bullets bottom right)
-        glDisable(GL_DEPTH_TEST);
-        uiShader.use();
-        hudVert.clear();
-        addQuad2D(hudVert, -0.95f, -0.95f, -0.45f, -0.88f);
-        addQuad2D(hudVert, -0.95f, -0.95f, -0.95f + 0.5f * std::max(playerHealth, 0) / playerMaxHealth, -0.88f);
-        for(int i=0;i<ammo;i++)
-            addQuad2D(hudVert, 0.94f - i * 0.015f, -0.95f, 0.95f - i * 0.015f, -0.85f);
-        glBindVertexArray(hudVAO);
-        glBindBuffer(GL_ARRAY_BUFFER, hudVBO);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, hudVert.size() * sizeof(float), hudVert.data());
-        glActiveTexture(GL_TEXTURE3);
-        glBindTexture(GL_TEXTURE_2D, grayTex);
-        glDrawArrays(GL_TRIANGLES, 0, 6);
-        glBindTexture(GL_TEXTURE_2D, redTex);
-        glDrawArrays(GL_TRIANGLES, 6, 6);
-        glBindTexture(GL_TEXTURE_2D, yellowTex);
-        glDrawArrays(GL_TRIANGLES, 12, (int)hudVert.size() / 5 - 12);
+        //hud - rendered only when player is alive
+        if(playerHealth > 0){
+            //render - hud (health bar bottom left, bullets bottom right)
+            glDisable(GL_DEPTH_TEST);
+            uiShader.use();
+            hudVert.clear();
+            addQuad2D(hudVert, -0.95f, -0.95f, -0.45f, -0.88f);
+            addQuad2D(hudVert, -0.95f, -0.95f, -0.95f + 0.5f * std::max(playerHealth, 0) / playerMaxHealth, -0.88f);
+            for(int i=0;i<ammo;i++)
+                addQuad2D(hudVert, 0.94f - i * 0.015f, -0.95f, 0.95f - i * 0.015f, -0.85f);
+            glBindVertexArray(hudVAO);
+            glBindBuffer(GL_ARRAY_BUFFER, hudVBO);
+            glBufferSubData(GL_ARRAY_BUFFER, 0, hudVert.size() * sizeof(float), hudVert.data());
+            glActiveTexture(GL_TEXTURE3);
+            glBindTexture(GL_TEXTURE_2D, grayTex);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
+            glBindTexture(GL_TEXTURE_2D, redTex);
+            glDrawArrays(GL_TRIANGLES, 6, 6);
+            glBindTexture(GL_TEXTURE_2D, yellowTex);
+            glDrawArrays(GL_TRIANGLES, 12, (int)hudVert.size() / 5 - 12);
 
-        //render - crosshair
-        crosshairTex.bindTex();
-        glBindVertexArray(crosshairVAO);
-        glDrawArrays(GL_TRIANGLES, 0, 6);
+            //render - crosshair
+            crosshairTex.bindTex();
+            glBindVertexArray(crosshairVAO);
+            glDrawArrays(GL_TRIANGLES, 0, 6);
 
-        //render - text
-        std::string waveText = "Wave: " + std::to_string(wave);
-        std::string remainingText = "Remaining zombies: " + std::to_string((2 + wave * 2) - killsPerWave);
-        render_text(textShader, waveText, 30.0f, 1010.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
-        render_text(textShader, remainingText, 30.0f, 960.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
+            //render - text
+            std::string waveText = "Wave: " + std::to_string(wave);
+            render_text(textShader, waveText, 30.0f, 1010.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
+
+            std::string remainingText = "Remaining zombies: " + std::to_string((2 + wave * 2) - killsPerWave);
+            render_text(textShader, remainingText, 30.0f, 960.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
+
+            std::string healthText = std::to_string(playerHealth) + "/100";
+            render_text(textShader, healthText, 50.0f, 90.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
+
+            std::string ammoText = std::to_string(ammo) + "/" + std::to_string(maxAmmo);
+            render_text(textShader, ammoText, 1730.0f, 90.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
+        }
+        else{
+            //std::cout << "Game over! Wave: " << wave << ", kills: " << kills << ", time: " << (int)survivalTime << "s" << std::endl;
+            std::string gameOverText1 = "Game Over!";
+            render_text(textShader, gameOverText1, 730.0f, 650.0f, 1.5f, glm::vec3(1.0f, 0.0f, 0.0f), textVAO, textVBO);
+            std::string gameOverText2 = "Waves: " + std::to_string(wave - 1);
+            render_text(textShader, gameOverText2, 810.0f, 580.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
+            std::string gameOverText3 = "Kills: " + std::to_string(kills);
+            render_text(textShader, gameOverText3, 810.0f, 530.0f, 1.0f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
+            std::string gameOverText4 = "Press R to restart";
+            render_text(textShader, gameOverText4, 570.0f, 400.0f, 1.5f, glm::vec3(1.0f, 1.0f, 1.0f), textVAO, textVBO);
+        }
 
         //continue the window
         glfwSwapBuffers(window);
