@@ -1,9 +1,8 @@
 # Zombie Siege 3D
 School project in OpenGL.
-## Environment setup:
-### IDE setup (skip if you want to use something else):
-1. install CodeBlocks (https://www.codeblocks.org)
-### Compiler setup (skip if you already have one):
-2. install MSYS2 (https://www.msys2.org)
-3. in MSYS2 run command "pacman -S mingw-w64-ucrt-x86_64-toolchain"
-4. add "C:\msys64\ucrt64\bin" to PATH (Windows environment variables)
+## Information:
+This project is meant to be run in CodeBlocks.
+It also contains pre-compiled libraries for FreeType and GLFW, which may or may not work.
+If not using CodeBlocks, make sure to compile every .c and .cpp file in /src, link everything in /include and compile the libraries if they don't work.
+## Map Editor:
+https://github.com/xeroniumi/ZS3D_editor
