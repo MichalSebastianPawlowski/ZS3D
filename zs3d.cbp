@@ -50,7 +50,7 @@
 		<Unit filename="include/stb_image.h" />
 		<Unit filename="include/texture.h" />
 		<Unit filename="include/wall.h" />
-		<Unit filename="mainv2.cpp" />
+		<Unit filename="main.cpp" />
 		<Unit filename="src/glad.c">
 			<Option compilerVar="CC" />
 		</Unit>
